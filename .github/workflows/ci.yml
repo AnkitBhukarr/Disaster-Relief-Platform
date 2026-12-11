@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: API tests (auth, RBAC, transitions, privacy, realtime, allocations)
+        run: npm test
+        env:
+          MONGODB_URI_TEST: mongodb://127.0.0.1:27017/disaster_relief_test
+      - name: Build client
+        run: npm run build
