@@ -16,7 +16,7 @@ export default function ConfirmationPage() {
         <h2>Safe next steps</h2>
         <ul>
           <li>If anyone is in immediate danger, contact local emergency services now.</li>
-          <li>Move to higher or safer ground if you can do so safely. Do not enter flood water or damaged buildings.</li>
+          <li>If it is safe to do so, move away from the danger. Do not enter flood water, fire areas or damaged buildings.</li>
           <li>Do not attempt a rescue unless you are trained and authorised.</li>
           <li>Keep this page open — it updates automatically when a coordinator reviews your report.</li>
         </ul>
