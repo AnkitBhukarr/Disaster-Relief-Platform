@@ -1,0 +1,10 @@
+**/node_modules
+client/dist
+server/uploads
+.git
+.github
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+coverage

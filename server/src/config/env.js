@@ -31,8 +31,13 @@ export const env = {
   // A dev-only fallback keeps local setup to one step; production must set a real secret.
   jwtSecret: required('JWT_SECRET', isProd ? undefined : 'dev-only-insecure-secret-change-me'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
-  // On Render, RENDER_EXTERNAL_URL (set by Render) is the app's own https URL.
-  clientOrigins: (process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173')
+  // On Render and Railway the host tells the app its own public URL, so CLIENT_ORIGIN can stay unset.
+  clientOrigins: (
+    process.env.CLIENT_ORIGIN ||
+    process.env.RENDER_EXTERNAL_URL ||
+    (process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`) ||
+    'http://localhost:5173'
+  )
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
