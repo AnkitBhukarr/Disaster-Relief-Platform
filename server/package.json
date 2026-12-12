@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "dev": "node --watch-path=src src/server.js",
     "seed": "node src/scripts/seed.js",
+    "smoke": "node src/scripts/smoke.js",
     "test": "node --test --test-concurrency=1 --import ./test/setup-env.js test/*.test.js"
   },
   "license": "MIT",

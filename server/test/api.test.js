@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import express from 'express';
+import mongoose from 'mongoose';
 import { io as ioClient } from 'socket.io-client';
+import supertest from 'supertest';
+import { parseTrustProxy } from '../src/config/env.js';
+import { createApiLimiter, createLoginLimiters } from '../src/middleware/rateLimit.js';
 import { AuditEvent, Report, Resource, Task } from '../src/models/index.js';
+import { IMAGE_BUCKET } from '../src/modules/uploads/storage.js';
+import { clearAll, seedDemoIfEmpty } from '../src/scripts/demoData.js';
 import { sampleReport, startTestServer } from './helpers.js';
 
 
@@ -369,5 +376,100 @@ describe('uploads', () => {
     const img = await coord.get(`/api/reports/${id}/images/0`);
     assert.equal(img.status, 200);
     assert.equal(img.headers['content-type'], 'image/png');
+    assert.deepEqual(img.body, png);
+  });
+
+  it('keeps photos in MongoDB GridFS, and demo reset removes them', async () => {
+    const files = () => mongoose.connection.db.collection(`${IMAGE_BUCKET}.files`);
+    const chunks = () => mongoose.connection.db.collection(`${IMAGE_BUCKET}.chunks`);
+    const report = await Report.findOne({ 'images.0': { $exists: true } }).sort({ createdAt: -1 });
+    assert.ok(report, 'expected a report with a photo from the previous test');
+    assert.equal(await files().countDocuments({ filename: report.images[0] }), 1);
+    await t.reseed();
+    assert.equal(await files().countDocuments(), 0);
+    assert.equal(await chunks().countDocuments(), 0);
+  });
+
+  it('answers 404 when a photo record is missing from storage', async () => {
+    await t.reseed();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const res = await t.request().post('/api/reports').field('payload', JSON.stringify(sampleReport())).attach('image', png, 'x.png');
+    const id = res.body.data.report.id;
+    await mongoose.connection.db.collection(`${IMAGE_BUCKET}.files`).deleteMany({});
+    const coord = await t.login('coordinator@demo.local');
+    assert.equal((await coord.get(`/api/reports/${id}/images/0`)).status, 404);
+  });
+});
+
+describe('rate limits', () => {
+  // Stand-alone apps with live limiters: the app's own limiters are off under NODE_ENV=test.
+  function loginApp() {
+    const app = express();
+    app.use(express.json());
+    app.post('/login', createLoginLimiters({ enabled: true }), (req, res) => res.status(req.body.password === 'right' ? 200 : 401).json({}));
+    return supertest(app);
+  }
+
+  it('counts only failed logins, per IP and email', async () => {
+    const api = loginApp();
+    const attempt = (email, password) => api.post('/login').send({ email, password });
+    for (let i = 0; i < 9; i++) assert.equal((await attempt('a@demo.local', 'wrong')).status, 401);
+    for (let i = 0; i < 5; i++) assert.equal((await attempt('a@demo.local', 'right')).status, 200, 'successes must not count');
+    assert.equal((await attempt(' A@Demo.local', 'wrong')).status, 401, '10th failure (email normalized)');
+    assert.equal((await attempt('a@demo.local', 'wrong')).status, 429);
+    assert.equal((await attempt('a@demo.local', 'right')).status, 429, 'locked for the rest of the window');
+    assert.equal((await attempt('b@demo.local', 'wrong')).status, 401, 'other accounts from the same IP still work');
+  });
+
+  it('caps failed logins across many accounts from one IP', async () => {
+    const api = loginApp();
+    for (let i = 0; i < 50; i++) assert.equal((await api.post('/login').send({ email: `user${i}@demo.local`, password: 'wrong' })).status, 401);
+    assert.equal((await api.post('/login').send({ email: 'another@demo.local', password: 'wrong' })).status, 429);
+  });
+
+  it('gives each signed-in user their own API budget', async () => {
+    const app = express();
+    app.use((req, _res, next) => {
+      req.user = req.get('x-user') ? { _id: req.get('x-user') } : null;
+      next();
+    });
+    app.use(createApiLimiter({ enabled: true, limit: 3 }));
+    app.get('/', (_req, res) => res.json({}));
+    const api = supertest(app);
+    const as = (user) => (user ? api.get('/').set('x-user', user) : api.get('/'));
+    for (let i = 0; i < 3; i++) assert.equal((await as('u1')).status, 200);
+    assert.equal((await as('u1')).status, 429);
+    assert.equal((await as('u2')).status, 200, 'same IP, different user');
+    assert.equal((await as(null)).status, 200, 'anonymous visitors are counted per IP');
+  });
+});
+
+describe('deployment config', () => {
+  it('parses TRUST_PROXY as a hop count, never "trust everything"', () => {
+    for (const [value, hops] of [[undefined, 0], ['', 0], ['false', 0], ['0', 0], ['true', 1], ['1', 1], ['3', 3]]) {
+      assert.equal(parseTrustProxy(value), hops, String(value));
+    }
+    for (const bad of ['yes', '-1', '1.5', '99']) assert.throws(() => parseTrustProxy(bad), bad);
+  });
+
+  it('health check reports the caller IP for the TRUST_PROXY check', async () => {
+    const res = await t.request().get('/api/health');
+    assert.equal(res.status, 200);
+    assert.ok(res.body.data.clientIp);
+  });
+
+  it('SEED_DEMO_IF_EMPTY leaves a database with data alone', async () => {
+    await t.reseed();
+    await t.request().post('/api/reports').send(sampleReport()).expect(201);
+    const before = await Report.countDocuments();
+    assert.equal(await seedDemoIfEmpty(), null);
+    assert.equal(await Report.countDocuments(), before);
+  });
+
+  it('SEED_DEMO_IF_EMPTY seeds an empty database', async () => {
+    await clearAll();
+    const summary = await seedDemoIfEmpty();
+    assert.ok(summary?.reports >= 5);
+    await t.login('coordinator@demo.local');
   });
 });

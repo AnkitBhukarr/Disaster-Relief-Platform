@@ -6,14 +6,17 @@ order; each one ends with something runnable and a manual check. Context and dec
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
-## Status (2026-12-11)
+## Status (2026-12-12)
 
 - Phases 0–9 done: every P0 and P1 item from the brief is implemented.
-- 29 API tests pass (`npm test`), covering the brief's acceptance checklist.
 - The full demo loop was run in a real browser (desktop and 360 px mobile) with no console errors:
   anonymous report → coordinator verify + assign → responder accept / en route / on scene →
   coordinator resolve, with every step arriving live in the other windows.
-- Next: push to GitHub (waiting for repository access), then Phase 10 deployment.
+- Phases 0–9 are on GitHub (AnkitBhukarr/Disaster-Relief-Platform, `main`).
+- Phase 10 deployment work was first written on 2026-12-11 but never reached the repo; it was
+  rebuilt on 2026-12-12 on branch `phase10-deploy`. 38 API tests pass (`npm test`) and the
+  20-step smoke test passes against a local production build. Waiting for the owner to push it,
+  then create the Atlas cluster and Render service with their own accounts.
 
 ---
 
@@ -115,8 +118,16 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
 ## Phase 10 — Deploy + pitch
 
-- [ ] Single service on Render/Railway (`SERVE_CLIENT=true`) + MongoDB Atlas — preferred over split
-      Vercel/Render hosting to avoid third-party-cookie issues (see README)
+- [x] Render Blueprint (`render.yaml`): one free web service serving API + client, Node 22 pinned
+- [x] Photos stored in MongoDB GridFS so they survive free-tier restarts
+- [x] Auto-seed an empty database on first boot (`SEED_DEMO_IF_EMPTY`)
+- [x] `npm run smoke -- <url>` end-to-end smoke test; passes against a local production build.
+      Also checks photo privacy and whether `TRUST_PROXY` is right. CI runs it on every push.
+- [x] Rate limits: failed logins only, per IP+email (10) and per IP (50); API budget per signed-in
+      user, else per IP. `TRUST_PROXY` is a hop count.
+- [x] Deployment walkthrough in README (Atlas + Render, owner's personal accounts)
+- [ ] Owner pushes `phase10-deploy` and merges it into `main`
+- [ ] Owner creates the Atlas cluster and Render service (needs their accounts)
 - [ ] Smoke test of the full demo loop on the deployed URL
 - [ ] 2-minute demo script rehearsal; backup screenshots
 

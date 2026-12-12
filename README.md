@@ -44,9 +44,11 @@ npm run dev
 
 Open http://localhost:5173.
 
-### Demo accounts (local development only)
+### Demo accounts
 
 All demo accounts use the password **`Demo@1234`**. The login page has one-click buttons for them.
+They exist locally after `npm run seed`, and on a hosted demo seeded by `SEED_DEMO_IF_EMPTY`, which
+makes that demo a public sandbox (see [Deploy](#deploy-render--mongodb-atlas)).
 
 | Role | Email |
 |---|---|
@@ -207,39 +209,106 @@ npm run db:up      # tests need MongoDB; they use (and wipe) MONGODB_URI_TEST
 npm test
 ```
 
-29 API tests cover the brief's acceptance checklist: invalid credentials, no password hash leaks,
+38 API tests cover the brief's acceptance checklist: invalid credentials, no password hash leaks,
 unauthenticated rejection, RBAC (reporter can't verify/assign, responder can't touch others' tasks,
 admin-only users), report validation and coordinate checks, privacy filtering, verification audit,
 assignment conflicts and inactive users, notifications, full task lifecycle, invalid transitions,
 **double-claim** race, cancellation, allocation limits (no negative stock, no over-allocation, no
 duplicates), DB-backed dashboard counts, realtime delivery, socket room authorization, anonymous
-status watching, and upload type sniffing/authorization. CI runs them on every push
-(`.github/workflows/ci.yml`).
+status watching, upload type sniffing/authorization, photo storage in GridFS, login and API rate
+limits, `TRUST_PROXY` parsing, and first-boot seeding. CI runs them on every push
+(`.github/workflows/ci.yml`), then builds the client, starts a production build and runs the smoke
+test below against it.
+
+```bash
+npm run smoke                          # against http://localhost:4000 (needs demo accounts)
+npm run smoke -- https://example.com   # against any deployment
+```
 
 ---
 
-## Deployment
+## Deploy (Render + MongoDB Atlas)
 
-**Recommended: one service.** Build the client and let the API serve it from the same origin. This
-avoids third-party-cookie problems and keeps WebSockets simple.
+The repo ships a Render Blueprint ([`render.yaml`](render.yaml)): **one free web service** serves the
+API, Socket.IO and the built React app from the same origin, so there are no cross-site cookie
+problems. The database is a free MongoDB Atlas cluster. Both use your own accounts; nothing here
+needs a credit card.
 
-1. Create a MongoDB Atlas cluster and copy its connection string.
-2. Create a Web Service on Render/Railway from this repo:
-   - Build: `npm ci && npm run build`
-   - Start: `npm start`
-   - Environment: `NODE_ENV=production`, `MONGODB_URI=…`, `JWT_SECRET=<48+ random bytes>`,
-     `SERVE_CLIENT=true`, `TRUST_PROXY=true`, `CLIENT_ORIGIN=https://<your-app-domain>`
-   - Health check path: `/api/health`
-3. Seed once if you want demo data: run `ALLOW_PROD_SEED=true npm run seed` against the database
-   (it wipes it). Set `VITE_SHOW_DEMO_ACCOUNTS=false` at build time for public demos you don't want
-   to expose.
+### 1. MongoDB Atlas
 
-**Split hosting (Vercel + Render)** also works: set `VITE_API_URL` on the client build, and on the API
-set `CLIENT_ORIGIN` to the Vercel URL, `COOKIE_SAMESITE=none`, `COOKIE_SECURE=true`. Some browsers
-block third-party cookies, so prefer a shared parent domain or the single-service setup.
+1. Sign in to [MongoDB Atlas](https://cloud.mongodb.com) and create a free **M0** cluster in a region
+   close to Singapore (where the Render service runs), for example AWS Mumbai or Singapore.
+2. **Database Access** → add a database user with an auto-generated password and the
+   *Read and write to any database* role.
+3. **Network Access** → allow `0.0.0.0/0`. Render's free plan has no fixed outbound IP addresses,
+   so the long generated password is what protects the database.
+4. **Connect** → *Drivers* → copy the connection string, fill in the password, and add the database
+   name `relieflink` before the `?`:
+   `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/relieflink?retryWrites=true&w=majority`
 
-Uploaded images are stored on local disk (`UPLOAD_DIR`). On hosts with ephemeral disks, mount a
-persistent volume or swap `server/src/modules/uploads/storage.js` for S3/Cloudinary.
+### 2. Render
+
+1. Make sure `render.yaml` is on the branch Render will deploy (normally `main`).
+2. Sign in to [Render](https://dashboard.render.com) with GitHub and give it access to this repository.
+3. **New** → **Blueprint** → pick this repository. Render shows one web service, `relieflink`.
+4. Paste the Atlas connection string when it asks for `MONGODB_URI`. `JWT_SECRET` is generated
+   by Render; everything else comes from `render.yaml`.
+5. **Apply**. The first build takes a few minutes. On first start the log shows
+   `SEED_DEMO_IF_EMPTY: empty database seeded`, and the demo accounts work.
+
+What the Blueprint sets:
+
+| Variable | Value | Why |
+|---|---|---|
+| `NODE_VERSION` | `22` | Pins Node on Render |
+| `NODE_ENV` | `production` | Secure cookies, requires a real `JWT_SECRET` |
+| `MONGODB_URI` | entered by you | Atlas connection string |
+| `JWT_SECRET` | generated | Signs session cookies; changing it signs everyone out |
+| `SERVE_CLIENT` | `true` | API serves `client/dist` from the same origin |
+| `TRUST_PROXY` | `3` | Proxies in front of the app on Render, so rate limits see real visitor IPs |
+| `SEED_DEMO_IF_EMPTY` | `true` | Seeds demo data into an **empty** database only; never touches existing data |
+| `ALLOW_DEMO_RESET` | `false` | Admin "Demo reset" button stays off on the public site |
+
+`CLIENT_ORIGIN` can stay unset: on Render it defaults to the app's own URL (`RENDER_EXTERNAL_URL`).
+The build runs `npm ci --include=dev` because `NODE_ENV=production` would otherwise skip Vite.
+
+### 3. Check it
+
+```bash
+npm run smoke -- https://<your-service>.onrender.com
+```
+
+The smoke test runs the whole demo loop against the live site in about a minute: anonymous report
+with a photo → reference lookup → coordinator verifies and assigns → responder accepts, en route,
+on scene (each update checked over Socket.IO) → coordinator resolves → dashboard and audit trail.
+It also checks photo privacy and `TRUST_PROXY`. It leaves one resolved report titled
+"Smoke test …".
+
+If it says **TRUST_PROXY is too high**, visitors could fake their IP to dodge rate limits: lower
+`TRUST_PROXY` by one in Render → *Environment* and redeploy. If it warns that it looks **too low**,
+everyone shares one rate limit: raise it by one. `3` is the value reported by the community for
+Render; the smoke test is how you confirm it for your service.
+
+### Free-tier notes
+
+- The free service sleeps after 15 minutes without visitors, and the next visit takes about a
+  minute. Open the site (or run the smoke test) a few minutes before a demo.
+- Report photos are stored in MongoDB GridFS (bucket `reportImages`), so restarts and redeploys
+  keep them. Atlas M0 has 512 MB; photos are capped at 5 MB each.
+- Rate-limit counters live in memory and reset when the service restarts.
+- The demo accounts and their password are in this README, so **anyone can sign in to the hosted
+  demo as any role**. Treat it as a public sandbox and never enter real personal data. To restore
+  the demo data between pitch runs, set `ALLOW_DEMO_RESET=true` for the rehearsal and use
+  *Admin → Demo reset*, then set it back. To start completely fresh, drop the `relieflink` database
+  in Atlas and restart the service: it seeds again on boot.
+
+### Other hosts
+
+Any Node host works with the same settings: build with `npm ci --include=dev && npm run build`, start
+with `npm start`, health check `/api/health`. For split hosting (for example Vercel + Render), set
+`VITE_API_URL` on the client build, and on the API set `CLIENT_ORIGIN` to the client URL,
+`COOKIE_SAMESITE=none` and `COOKIE_SECURE=true`. Some browsers block third-party cookies, so prefer
+the single service.
 
 Use your own tile provider (`VITE_TILE_URL`, `TILE_HOSTS`) for anything beyond a demo; the public OSM
 tile servers have a usage policy.
@@ -252,7 +321,7 @@ tile servers have a usage policy.
   local authorities and privacy/security specialists. Define a data retention policy first.
 - Map markers are not clustered; fine for demo volumes.
 - Organisation onboarding is seeded/admin-managed (no self-service approval flow).
-- Uploads use local disk storage; rate limits use in-memory stores (single instance).
+- Rate limits use in-memory stores, so they assume a single instance (the free Render plan runs one).
 - No AI, SMS or offline sync (P2 in the brief).
 
 ## Repository layout
@@ -269,8 +338,9 @@ server/            Express API
   src/models/      Mongoose schemas and indexes
   src/modules/     auth, users, reports, tasks, resources, notifications, dashboard, audit, admin, uploads
   src/realtime/    Socket.IO server and room authorization
-  src/scripts/     seed + demo data
+  src/scripts/     seed, demo data, smoke test
   test/            API, privacy and realtime tests
+render.yaml        Render Blueprint (one free web service)
 MEMORY.md          project context and decisions
 phase.md           phased build plan and progress
 ```

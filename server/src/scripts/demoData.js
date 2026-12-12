@@ -12,6 +12,7 @@ import {
   User,
 } from '../models/index.js';
 import { computePriority } from '../modules/reports/priority.js';
+import { clearImages } from '../modules/uploads/storage.js';
 import { generateReferenceCode } from '../utils/referenceCode.js';
 import { toPoint } from '../utils/geo.js';
 
@@ -53,7 +54,21 @@ export async function clearAll() {
     Allocation.deleteMany({}),
     Notification.deleteMany({}),
     AuditEvent.collection.deleteMany({}),
+    clearImages(),
   ]);
+}
+
+// True when the database has no accounts and no reports, i.e. a brand-new deployment.
+export async function isDatabaseEmpty() {
+  const [users, reports] = await Promise.all([User.estimatedDocumentCount(), Report.estimatedDocumentCount()]);
+  return users === 0 && reports === 0;
+}
+
+// First-boot helper for hosted demos (SEED_DEMO_IF_EMPTY=true). Never touches a database that
+// already holds data, so restarts and redeploys keep whatever the demo has accumulated.
+export async function seedDemoIfEmpty() {
+  if (!(await isDatabaseEmpty())) return null;
+  return seedDemoData();
 }
 
 export async function seedDemoData() {

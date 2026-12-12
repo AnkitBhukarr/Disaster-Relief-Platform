@@ -23,7 +23,7 @@ import { ok } from './utils/http.js';
 
 export function createApp() {
   const app = express();
-  if (env.trustProxy) app.set('trust proxy', 1);
+  if (env.trustProxy) app.set('trust proxy', env.trustProxy);
   app.disable('x-powered-by');
   app.use(
     helmet({
@@ -41,16 +41,22 @@ export function createApp() {
   app.use(cors({ origin: env.clientOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use('/api', apiLimiter);
 
-  app.get('/api/health', (_req, res) => {
+  // Not rate limited: the host's health checks must never get a 429. `clientIp` is the caller's
+  // own address as the server sees it, used by `npm run smoke` to check TRUST_PROXY.
+  app.get('/api/health', (req, res) => {
     const dbUp = mongoose.connection.readyState === 1;
-    res.status(dbUp ? 200 : 503).json({ success: dbUp, data: { status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'up' : 'down', time: new Date() } });
+    res.status(dbUp ? 200 : 503).json({
+      success: dbUp,
+      data: { status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'up' : 'down', time: new Date(), clientIp: req.ip },
+    });
   });
+
+  // The user is loaded first so the API budget can be per signed-in user rather than per IP.
+  app.use('/api', loadUser, apiLimiter);
 
   app.get('/api/meta', (_req, res) => ok(res, { categories: CATEGORIES, urgency: URGENCY, contactVisibility: CONTACT_VISIBILITY }));
 
-  app.use('/api', loadUser);
   app.use('/api/auth', authRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/reports', reportsRouter);

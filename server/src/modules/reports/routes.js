@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { Router } from 'express';
 import { z } from 'zod';
 import { CATEGORIES, CONTACT_VISIBILITY, REPORT_STATUS_LIST, STAFF_ROLES, URGENCY } from '../../constants.js';
@@ -10,7 +10,7 @@ import { badRequest, forbidden, notFound, ok } from '../../utils/http.js';
 import { idParams, objectId } from '../../utils/ids.js';
 import { pageMeta, pageParams } from '../../utils/pagination.js';
 import { serializeAudit } from '../audit/service.js';
-import { MIME_BY_EXT, imagePath, imageUpload, saveImage } from '../uploads/storage.js';
+import { findImage, imageUpload, openImageStream, saveImage } from '../uploads/storage.js';
 import { serializeReport, serializeStatusOnly } from './serialize.js';
 import {
   REPORT_POPULATE,
@@ -248,11 +248,16 @@ reportsRouter.get(
     if (!report || !report.images?.[index]) throw notFound('Image not found');
     const task = req.user ? await Task.findOne({ reportId: id, assignedTo: req.user._id }) : null;
     if (!canSeeImages(report, req.user, task)) throw forbidden('You are not allowed to view this image');
-    const file = imagePath(report.images[index]);
-    if (!file || !fs.existsSync(file)) throw notFound('Image not found');
-    res.setHeader('Content-Type', MIME_BY_EXT[file.split('.').pop()]);
+    const image = await findImage(report.images[index]);
+    if (!image) throw notFound('Image not found');
+    res.setHeader('Content-Type', image.mime);
+    res.setHeader('Content-Length', image.length);
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    fs.createReadStream(file).pipe(res);
+    // pipeline() destroys the response if the read fails midway; nothing more can be sent then.
+    // A client closing the connection early is normal and not logged.
+    await pipeline(openImageStream(image.id), res).catch((err) => {
+      if (err?.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('Image stream failed', err);
+    });
   },
 );

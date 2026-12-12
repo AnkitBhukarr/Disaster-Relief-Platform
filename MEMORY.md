@@ -40,7 +40,7 @@ Core loop that must always work:
 | Realtime | Socket.IO, rooms authorized server-side |
 | Auth | JWT in httpOnly cookie, bcrypt password hashes |
 | Validation | Zod on body, params and query |
-| Uploads (P1) | Local private disk storage, magic-byte MIME check, 5 MB limit |
+| Uploads (P1) | MongoDB GridFS (bucket `reportImages`), magic-byte MIME check, 5 MB limit |
 | Tests | `node:test` + supertest + socket.io-client against a real MongoDB (Docker) |
 | Tooling | npm workspaces (`server`, `client`), `node --watch` for API dev, concurrently, oxlint |
 
@@ -73,7 +73,8 @@ used to check status.
 
 ```
 client/   React app (src/app, components, features/*, lib/api + socket)
-server/   Express API (src/config, middleware, models, modules/*, realtime, utils, scripts/seed)
+server/   Express API (src/config, middleware, models, modules/*, realtime, utils, scripts: seed, smoke)
+render.yaml  Render Blueprint (one free web service)
 MEMORY.md this file
 phase.md  phased build plan and progress
 ```
@@ -81,14 +82,23 @@ phase.md  phased build plan and progress
 ## Gotchas
 
 - `npm test` seeds and wipes `MONGODB_URI_TEST`; the helper refuses a DB name without "test".
-- Login is rate limited (20 per 15 min per IP, in-memory). Restart the API when repeatedly logging
-  in from scripts. Rate limits are skipped when `NODE_ENV=test`.
+- Login rate limit counts failed attempts only (10 per 15 min per IP+email, plus 50 per IP across
+  emails, in-memory). Rate limits are skipped when `NODE_ENV=test`; tests build live limiters with
+  `createLoginLimiters({ enabled: true })` / `createApiLimiter(...)`.
+- The API limiter runs after `loadUser` (it keys on the signed-in user). `/api/health` is never
+  rate limited and returns `clientIp`, which the smoke test uses to check `TRUST_PROXY`.
+- `npm run smoke -- <url>` runs the full demo loop against any running server (needs demo accounts).
+  It fails if `TRUST_PROXY` is too high (a spoofed `X-Forwarded-For` is believed), so run it
+  locally with `TRUST_PROXY=0`.
+- Render builds with `npm ci --include=dev`: `NODE_ENV=production` would otherwise skip Vite.
+- `CLIENT_ORIGIN` falls back to `RENDER_EXTERNAL_URL`, so it can stay unset on Render.
 - Leaflet map animations are disabled on purpose: animated pans threw `_leaflet_pos` errors when a
   map unmounted mid-animation (drawer close / list refresh).
 - `GET /api/auth/session` returns `user: null` when signed out (client startup); `/api/auth/me`
   stays strict (401).
 - Root `package.json` overrides `ws` to a patched version (socket.io-client pinned a vulnerable one).
-- Demo password for all seeded accounts: `Demo@1234` (local only). Seed wipes the target DB.
+- Demo password for all seeded accounts: `Demo@1234`. Seed wipes the target DB. A hosted demo
+  seeded by `SEED_DEMO_IF_EMPTY` has the same public accounts, so it is a public sandbox.
 
 ## Working agreements
 
@@ -96,6 +106,8 @@ phase.md  phased build plan and progress
 - No secrets in the repo. `.env.example` holds placeholders only.
 - Seed script recreates demo accounts and sample data; demo passwords are for local dev only.
 - This is personal work: no company data, repos or connectors.
+- The owner pushes to GitHub themselves, under their own identity. Claude prepares commits (no AI
+  co-author lines) and a git bundle, then says when a batch is ready to push.
 
 ## Decision log
 
@@ -108,5 +120,9 @@ phase.md  phased build plan and progress
 | 2026-12-11 | Contact details: coordinators, plus the assigned responder only after accepting and only if the reporter chose that. Responder identity never shown to reporters. |
 | 2026-12-11 | Coordinators can assign to a person or open a task to all responders (race-safe claim). |
 | 2026-12-11 | Priority score is computed server-side from transparent criteria (urgency base + checkboxes + people at risk). |
-| 2026-12-11 | Images stored on private local disk, served only through an authorized route. |
+| 2026-12-11 | Images stored in MongoDB GridFS (survive free-tier restarts), served only through an authorized route. |
 | 2026-12-11 | Preferred deployment: one service (`SERVE_CLIENT=true`) + MongoDB Atlas, to avoid cross-site cookies. |
+| 2026-12-11 | Render Blueprint (`render.yaml`, free plan, Singapore, Node 22). `SEED_DEMO_IF_EMPTY` seeds a fresh DB on first boot. |
+| 2026-12-11 | Rate limits: login counts failed attempts per IP+email; API budget per signed-in user, else per IP. `TRUST_PROXY=3` on Render (community-reported hop count). |
+| 2026-12-12 | The 2026-12-11 Phase 10 code never reached the repo; rebuilt on branch `phase10-deploy`. Added a 50-per-IP cap on failed logins across emails, and the smoke test's `TRUST_PROXY` check. |
+| 2026-12-12 | `ALLOW_DEMO_RESET=false` in `render.yaml`: the demo accounts are public, so the reset button stays off unless the owner turns it on for a rehearsal. |
