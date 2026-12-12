@@ -74,7 +74,8 @@ used to check status.
 ```
 client/   React app (src/app, components, features/*, lib/api + socket)
 server/   Express API (src/config, middleware, models, modules/*, realtime, utils, scripts: seed, smoke)
-render.yaml  Render Blueprint (one free web service)
+Dockerfile, railway.json  container image + Railway settings (the live deployment)
+render.yaml  Render Blueprint (one free web service; Render needs a card on file)
 MEMORY.md this file
 phase.md  phased build plan and progress
 ```
@@ -86,12 +87,15 @@ phase.md  phased build plan and progress
   emails, in-memory). Rate limits are skipped when `NODE_ENV=test`; tests build live limiters with
   `createLoginLimiters({ enabled: true })` / `createApiLimiter(...)`.
 - The API limiter runs after `loadUser` (it keys on the signed-in user). `/api/health` is never
-  rate limited and returns `clientIp`, which the smoke test uses to check `TRUST_PROXY`.
+  rate limited and returns `clientIp`, `proxyHops` (X-Forwarded-For entries) and `trustProxy`.
 - `npm run smoke -- <url>` runs the full demo loop against any running server (needs demo accounts).
-  It fails if `TRUST_PROXY` is too high (a spoofed `X-Forwarded-For` is believed), so run it
-  locally with `TRUST_PROXY=0`.
+  It fails if `TRUST_PROXY` is too high (a spoofed `X-Forwarded-For` is believed) or lower than
+  `proxyHops`, and names the value to use. Run it locally with `TRUST_PROXY=0`.
+- Railway: `TRUST_PROXY=2`, `PORT=4000` (the domain targets 4000). With `1` the server sees a
+  public Railway address, so a "not a private IP" check can't catch a too-low value.
+- Railway services created from a repo URL don't redeploy on push (no GitHub app access).
 - Render builds with `npm ci --include=dev`: `NODE_ENV=production` would otherwise skip Vite.
-- `CLIENT_ORIGIN` falls back to `RENDER_EXTERNAL_URL`, so it can stay unset on Render.
+- `CLIENT_ORIGIN` falls back to `RENDER_EXTERNAL_URL` or `https://$RAILWAY_PUBLIC_DOMAIN`.
 - Leaflet map animations are disabled on purpose: animated pans threw `_leaflet_pos` errors when a
   map unmounted mid-animation (drawer close / list refresh).
 - `GET /api/auth/session` returns `user: null` when signed out (client startup); `/api/auth/me`
@@ -126,3 +130,5 @@ phase.md  phased build plan and progress
 | 2026-12-11 | Rate limits: login counts failed attempts per IP+email; API budget per signed-in user, else per IP. `TRUST_PROXY=3` on Render (community-reported hop count). |
 | 2026-12-12 | The 2026-12-11 Phase 10 code never reached the repo; rebuilt on branch `phase10-deploy`. Added a 50-per-IP cap on failed logins across emails, and the smoke test's `TRUST_PROXY` check. |
 | 2026-12-12 | `ALLOW_DEMO_RESET=false` in `render.yaml`: the demo accounts are public, so the reset button stays off unless the owner turns it on for a rehearsal. |
+| 2026-12-12 | Hosted on Railway Free (no card) instead of Render, which wants a card on file even for free services. Live at https://disaster-relief-platform-production.up.railway.app; Atlas M0 `relieflink` in Singapore. |
+| 2026-12-12 | `TRUST_PROXY=2` on Railway, measured: with 1 the app saw a Railway proxy address instead of the visitor. The health check now reports `proxyHops` so the smoke test catches a too-low value. |

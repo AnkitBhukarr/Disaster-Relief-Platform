@@ -138,13 +138,24 @@ async function main() {
     throw new SmokeFailure(`not healthy after ${WAKE_TIMEOUT_MS / 1000} s (${last})`);
   });
 
-  await check(`TRUST_PROXY: server sees this machine as ${health.clientIp}`, async () => {
+  const hops = health.proxyHops;
+  const hopsNote = typeof hops === 'number' ? ` (${hops} ${hops === 1 ? 'proxy' : 'proxies'} in front)` : '';
+  await check(`TRUST_PROXY: server sees this machine as ${health.clientIp}${hopsNote}`, async () => {
     const spoofed = await request('GET', '/api/health', { headers: { 'x-forwarded-for': SPOOFED_IP } });
     assert(
       spoofed.data?.data?.clientIp !== SPOOFED_IP,
-      'TRUST_PROXY is too high: a client can fake its IP with X-Forwarded-For and dodge rate limits. Lower it by one and redeploy.',
+      `TRUST_PROXY is too high: a client can fake its IP with X-Forwarded-For and dodge rate limits. ` +
+        `Set it to ${typeof hops === 'number' ? hops : 'one less'} and redeploy.`,
     );
-    if (!isLocal && isPrivateIp(health.clientIp)) {
+    if (typeof hops === 'number' && typeof health.trustProxy === 'number') {
+      // Every visitor would get a proxy's address, so they would all share one rate limit.
+      // (A proxy on this machine's own network that adds X-Forwarded-For would also raise `hops`.)
+      assert(
+        health.trustProxy >= hops,
+        `TRUST_PROXY is ${health.trustProxy} but requests pass through ${hops} proxies, so all visitors ` +
+          `share one rate limit. Set TRUST_PROXY=${hops} and redeploy.`,
+      );
+    } else if (!isLocal && isPrivateIp(health.clientIp)) {
       warn(`TRUST_PROXY looks too low: ${health.clientIp} is a proxy address, so all visitors share one rate limit. Raise it by one and redeploy.`);
     }
   });

@@ -14,9 +14,11 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
   coordinator resolve, with every step arriving live in the other windows.
 - Phases 0–9 are on GitHub (AnkitBhukarr/Disaster-Relief-Platform, `main`).
 - Phase 10 deployment work was first written on 2026-12-11 but never reached the repo; it was
-  rebuilt on 2026-12-12 on branch `phase10-deploy`. 38 API tests pass (`npm test`) and the
-  20-step smoke test passes against a local production build. Waiting for the owner to push it,
-  then create the Atlas cluster and Render service with their own accounts.
+  rebuilt on 2026-12-12 and merged into `main`. 38 API tests pass (`npm test`).
+- **Live (2026-12-12):** https://disaster-relief-platform-production.up.railway.app on Railway's
+  Free plan (US West, chosen by Railway), with the database on Atlas M0 `relieflink` (Singapore).
+  The 20-step smoke test passes against it. Render was dropped because it wants a card on file
+  even for a free service.
 
 ---
 
@@ -125,10 +127,13 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
       Also checks photo privacy and whether `TRUST_PROXY` is right. CI runs it on every push.
 - [x] Rate limits: failed logins only, per IP+email (10) and per IP (50); API budget per signed-in
       user, else per IP. `TRUST_PROXY` is a hop count.
-- [x] Deployment walkthrough in README (Atlas + Render, owner's personal accounts)
-- [ ] Owner pushes `phase10-deploy` and merges it into `main`
-- [ ] Owner creates the Atlas cluster and Render service (needs their accounts)
-- [ ] Smoke test of the full demo loop on the deployed URL
+- [x] Deployment walkthrough in README (Atlas + Railway, Render as the card-on-file alternative)
+- [x] `phase10-deploy` pushed and merged into `main`
+- [x] Dockerfile + `railway.json`; Railway Free service from the public repo URL
+- [x] Atlas project "ReliefLink", M0 cluster `relieflink` (AWS Singapore), user `relieflink-app`
+- [x] Smoke test of the full demo loop on the deployed URL (20/20, `TRUST_PROXY=2` measured)
+- [ ] Optional: move the Atlas cluster next to the app (AWS Oregon for Railway US West); every
+      query now crosses the Pacific
 - [ ] 2-minute demo script rehearsal; backup screenshots
 
 ## Later (P2, out of MVP scope)

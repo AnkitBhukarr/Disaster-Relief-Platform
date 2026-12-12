@@ -452,10 +452,15 @@ describe('deployment config', () => {
     for (const bad of ['yes', '-1', '1.5', '99']) assert.throws(() => parseTrustProxy(bad), bad);
   });
 
-  it('health check reports the caller IP for the TRUST_PROXY check', async () => {
+  it('health check reports the caller IP and proxy hops for the TRUST_PROXY check', async () => {
     const res = await t.request().get('/api/health');
     assert.equal(res.status, 200);
     assert.ok(res.body.data.clientIp);
+    assert.equal(res.body.data.proxyHops, 0);
+    assert.equal(res.body.data.trustProxy, 0);
+
+    const proxied = await t.request().get('/api/health').set('X-Forwarded-For', '198.51.100.7, 10.0.0.2');
+    assert.equal(proxied.body.data.proxyHops, 2);
   });
 
   it('SEED_DEMO_IF_EMPTY leaves a database with data alone', async () => {

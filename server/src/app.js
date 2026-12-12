@@ -43,12 +43,23 @@ export function createApp() {
   app.use(cookieParser());
 
   // Not rate limited: the host's health checks must never get a 429. `clientIp` is the caller's
-  // own address as the server sees it, used by `npm run smoke` to check TRUST_PROXY.
+  // own address as the server sees it. Each proxy in front of the app adds one X-Forwarded-For
+  // entry, so for a caller that sends none (like `npm run smoke`) `proxyHops` is the right
+  // TRUST_PROXY value; the smoke test compares it with `trustProxy`.
   app.get('/api/health', (req, res) => {
     const dbUp = mongoose.connection.readyState === 1;
+    const forwarded = req.get('x-forwarded-for');
+    const proxyHops = forwarded ? forwarded.split(',').filter((entry) => entry.trim()).length : 0;
     res.status(dbUp ? 200 : 503).json({
       success: dbUp,
-      data: { status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'up' : 'down', time: new Date(), clientIp: req.ip },
+      data: {
+        status: dbUp ? 'ok' : 'degraded',
+        db: dbUp ? 'up' : 'down',
+        time: new Date(),
+        clientIp: req.ip,
+        proxyHops,
+        trustProxy: env.trustProxy,
+      },
     });
   });
 
