@@ -100,6 +100,8 @@ phase.md  phased build plan and progress
   of the form. A saved change shows up as a working login, so test that.
 - Render builds with `npm ci --include=dev`: `NODE_ENV=production` would otherwise skip Vite.
 - `CLIENT_ORIGIN` falls back to `RENDER_EXTERNAL_URL` or `https://$RAILWAY_PUBLIC_DOMAIN`.
+- Map tiles need a `Referer`: OpenStreetMap answers requests without one with an "Access blocked"
+  image. `app.js` overrides Helmet's default `no-referrer`; a test and the smoke test check it.
 - Leaflet map animations are disabled on purpose: animated pans threw `_leaflet_pos` errors when a
   map unmounted mid-animation (drawer close / list refresh).
 - `GET /api/auth/session` returns `user: null` when signed out (client startup); `/api/auth/me`

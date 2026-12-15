@@ -162,7 +162,11 @@ async function main() {
 
   await check('web app is served from the same origin', async () => {
     const res = await request('GET', '/');
-    if (res.status === 200 && res.type.includes('text/html')) return;
+    if (res.status === 200 && res.type.includes('text/html')) {
+      const policy = res.headers.get('referrer-policy') || '';
+      assert(!/^(no-referrer|same-origin)$/i.test(policy.trim()), `Referrer-Policy is "${policy}", so OpenStreetMap will block the map tiles`);
+      return;
+    }
     if (isLocal) warn(`GET / returned HTTP ${res.status}: the client is not served here (fine with "npm run dev"; deployments need SERVE_CLIENT=true)`);
     else throw new SmokeFailure(`GET / returned HTTP ${res.status}; set SERVE_CLIENT=true and build the client`);
   });

@@ -14,7 +14,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
   coordinator resolve, with every step arriving live in the other windows.
 - Phases 0–9 are on GitHub (AnkitBhukarr/Disaster-Relief-Platform, `main`).
 - Phase 10 deployment work was first written on 2026-12-11 but never reached the repo; it was
-  rebuilt on 2026-12-12 and merged into `main`. 38 API tests pass (`npm test`).
+  rebuilt on 2026-12-12 and merged into `main`. 39 API tests pass (`npm test`).
 - **Live (2026-12-12):** https://disaster-relief-platform-production.up.railway.app on Railway's
   Free plan (US West, chosen by Railway). The database moved on 2026-12-15 from Atlas Singapore to
   Atlas M0 `relieflink` in AWS Oregon. The 20-step smoke test passes against it.

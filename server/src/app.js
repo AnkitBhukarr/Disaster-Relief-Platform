@@ -28,6 +28,9 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'same-site' },
+      // OpenStreetMap blocks map tiles requested without a Referer, and Helmet's default is
+      // no-referrer. This sends other sites our origin only, never the page path.
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {

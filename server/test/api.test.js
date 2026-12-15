@@ -463,6 +463,11 @@ describe('deployment config', () => {
     assert.equal(proxied.body.data.proxyHops, 2);
   });
 
+  it('sends our origin as the Referer, which OpenStreetMap needs to serve map tiles', async () => {
+    const res = await t.request().get('/api/health');
+    assert.equal(res.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+  });
+
   it('SEED_DEMO_IF_EMPTY leaves a database with data alone', async () => {
     await t.reseed();
     await t.request().post('/api/reports').send(sampleReport()).expect(201);
