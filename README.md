@@ -209,7 +209,7 @@ npm run db:up      # tests need MongoDB; they use (and wipe) MONGODB_URI_TEST
 npm test
 ```
 
-38 API tests cover the brief's acceptance checklist: invalid credentials, no password hash leaks,
+39 API tests cover the brief's acceptance checklist: invalid credentials, no password hash leaks,
 unauthenticated rejection, RBAC (reporter can't verify/assign, responder can't touch others' tasks,
 admin-only users), report validation and coordinate checks, privacy filtering, verification audit,
 assignment conflicts and inactive users, notifications, full task lifecycle, invalid transitions,
