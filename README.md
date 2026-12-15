@@ -249,6 +249,14 @@ Dockerfile and use `/api/health` as the health check.
    name `relieflink` before the `?`:
    `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/relieflink?retryWrites=true&w=majority`
 
+To change the database password later: opening the password box in Atlas can overwrite the clipboard,
+so copy the new password after opening it, and save with **Update User** at the bottom of the form.
+Check the login before you deploy; this asks for the password and should print `ok: 1`:
+
+```bash
+mongosh "mongodb+srv://<cluster>.mongodb.net/relieflink" --username <user> --eval "db.runCommand({ ping: 1 })"
+```
+
 ### 2. Railway
 
 1. Sign in to [Railway](https://railway.com) with GitHub. New accounts start on a 30-day trial; when
@@ -278,6 +286,9 @@ Railway, `RENDER_EXTERNAL_URL` on Render).
 A service created from a repository URL is not redeployed when you push. Give Railway's GitHub app
 access to the repository (service *Settings → Source*) for that, or start a deploy from the service
 page.
+
+Don't count on the old version staying up if a deploy fails. A wrong `MONGODB_URI` password took this
+site down: the new version crashed with `bad auth` after the old one had been removed.
 
 ### 3. Check it
 

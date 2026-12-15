@@ -16,9 +16,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 - Phase 10 deployment work was first written on 2026-12-11 but never reached the repo; it was
   rebuilt on 2026-12-12 and merged into `main`. 38 API tests pass (`npm test`).
 - **Live (2026-12-12):** https://disaster-relief-platform-production.up.railway.app on Railway's
-  Free plan (US West, chosen by Railway), with the database on Atlas M0 `relieflink` (Singapore).
-  The 20-step smoke test passes against it. Render was dropped because it wants a card on file
-  even for a free service.
+  Free plan (US West, chosen by Railway). The database moved on 2026-12-15 from Atlas Singapore to
+  Atlas M0 `relieflink` in AWS Oregon. The 20-step smoke test passes against it.
+  Render was dropped because it wants a card on file even for a free service.
 
 ---
 
@@ -131,9 +131,12 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 - [x] `phase10-deploy` pushed and merged into `main`
 - [x] Dockerfile + `railway.json`; Railway Free service from the public repo URL
 - [x] Atlas project "ReliefLink", M0 cluster `relieflink` (AWS Singapore), user `relieflink-app`
+      (no longer used by the app; not deleted)
 - [x] Smoke test of the full demo loop on the deployed URL (20/20, `TRUST_PROXY=2` measured)
-- [ ] Optional: move the Atlas cluster next to the app (AWS Oregon for Railway US West); every
-      query now crosses the Pacific
+- [x] Database moved next to the app: Atlas project "ReliefLink US", M0 cluster `relieflink` (AWS
+      Oregon), reseeded with demo data. Smoke test 20/20; report and task steps take about 0.3–1 s
+      instead of 1–3 s
+- [ ] Delete the old Singapore cluster once nothing in it is needed
 - [ ] 2-minute demo script rehearsal; backup screenshots
 
 ## Later (P2, out of MVP scope)

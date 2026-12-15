@@ -94,6 +94,10 @@ phase.md  phased build plan and progress
 - Railway: `TRUST_PROXY=2`, `PORT=4000` (the domain targets 4000). With `1` the server sees a
   public Railway address, so a "not a private IP" check can't catch a too-low value.
 - Railway services created from a repo URL don't redeploy on push (no GitHub app access).
+- A failed Railway deploy can take the site down: on 2026-12-12 the old version was already removed
+  when the new one crashed on `bad auth`. Test a new `MONGODB_URI` login before deploying.
+- Atlas: opening **Edit Password** can overwrite the clipboard, and **Update User** is at the bottom
+  of the form. A saved change shows up as a working login, so test that.
 - Render builds with `npm ci --include=dev`: `NODE_ENV=production` would otherwise skip Vite.
 - `CLIENT_ORIGIN` falls back to `RENDER_EXTERNAL_URL` or `https://$RAILWAY_PUBLIC_DOMAIN`.
 - Leaflet map animations are disabled on purpose: animated pans threw `_leaflet_pos` errors when a
@@ -132,3 +136,4 @@ phase.md  phased build plan and progress
 | 2026-12-12 | `ALLOW_DEMO_RESET=false` in `render.yaml`: the demo accounts are public, so the reset button stays off unless the owner turns it on for a rehearsal. |
 | 2026-12-12 | Hosted on Railway Free (no card) instead of Render, which wants a card on file even for free services. Live at https://disaster-relief-platform-production.up.railway.app; Atlas M0 `relieflink` in Singapore. |
 | 2026-12-12 | `TRUST_PROXY=2` on Railway, measured: with 1 the app saw a Railway proxy address instead of the visitor. The health check now reports `proxyHops` so the smoke test catches a too-low value. |
+| 2026-12-15 | Database moved from Atlas Singapore to Atlas Oregon (project "ReliefLink US", M0 `relieflink`), next to Railway US West. Started empty and reseeded; data from the old cluster was not copied. The old cluster still exists. |
